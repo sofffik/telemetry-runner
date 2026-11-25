@@ -1,0 +1,45 @@
+name: run
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: m2-light-published, job: "M2 light 0 published pcc,hbos,if,winif"}
+          - {id: m2-light-fair, job: "M2 light 0 cleandays pcc,hbos,if,winif"}
+          - {id: m2-full-fair, job: "M2 full 0 cleandays pcc,hbos,if"}
+          - {id: m2-full-grouped-fair, job: "M2 full 1 cleandays pcc,hbos,if,winif"}
+          - {id: m1-light-published, job: "M1 light 0 published pcc,hbos,if,winif"}
+          - {id: m1-light-fair, job: "M1 light 0 cleandays pcc,hbos,if,winif"}
+          - {id: m1-full-published, job: "M1 full 0 published pcc,hbos,if"}
+          - {id: m1-full-fair, job: "M1 full 0 cleandays pcc,hbos,if"}
+          - {id: m1-full-grouped-published, job: "M1 full 1 published pcc,hbos,if,winif"}
+          - {id: m1-full-grouped-fair, job: "M1 full 1 cleandays pcc,hbos,if,winif"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: run
+        shell: bash
+        env:
+          KEY: ${{ secrets.KEY }}
+          JOB: ${{ matrix.job }}
+        run: |
+          mkdir w
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in payload.enc | tar -xz -C w
+          bash w/run.sh > w/result.txt 2>&1 || true
+          tar -czf - -C w result.txt out $(cd w && ls log_*.txt 2>/dev/null) | openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -out "result-${{ matrix.id }}.enc"
+          rm -rf w
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.id }}
+          path: result-*.enc
